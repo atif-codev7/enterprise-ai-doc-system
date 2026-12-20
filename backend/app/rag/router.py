@@ -76,10 +76,7 @@ async def upload_document(
             detail="Chunker produced 0 valid text segments."
         )
 
-    # 3. Embed & Index into pgvector HNSW store
-    vector_store.add_chunks(chunks)
-
-    # 4. Save metadata in DB & registry
+    # 3. Persist parent document metadata BEFORE inserting chunks (required for PostgreSQL FK integrity)
     total_tokens = sum(c.token_count for c in chunks)
     doc_record = {
         "document_id": doc_id,
@@ -92,7 +89,6 @@ async def upload_document(
     }
     _DOCUMENTS_REGISTRY[doc_id] = doc_record
 
-    # Save to persistent database
     db = SessionLocal()
     try:
         db_doc = DocumentModel(
@@ -109,6 +105,9 @@ async def upload_document(
         db.rollback()
     finally:
         db.close()
+
+    # 4. Embed & Index into pgvector HNSW store
+    vector_store.add_chunks(chunks)
 
     return DocumentUploadResponse(
         document_id=doc_id,

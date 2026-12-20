@@ -36,7 +36,7 @@ class PgVectorStore:
                 # Update pgvector native vector column
                 vec_str = "[" + ",".join(str(x) for x in vector) + "]"
                 db.execute(
-                    text("UPDATE document_chunks SET embedding = :vec::vector WHERE id = :cid"),
+                    text("UPDATE document_chunks SET embedding = CAST(:vec AS vector) WHERE id = :cid"),
                     {"vec": vec_str, "cid": chunk.id}
                 )
                 db.commit()
@@ -68,10 +68,10 @@ class PgVectorStore:
                 SELECT 
                     id, document_id, chunk_index, text, page_number, 
                     start_char, end_char, section_header, token_count,
-                    1 - (embedding <=> :query_vec::vector) AS cosine_similarity
+                    1 - (embedding <=> CAST(:query_vec AS vector)) AS cosine_similarity
                 FROM document_chunks
                 {filter_clause}
-                ORDER BY embedding <=> :query_vec::vector
+                ORDER BY embedding <=> CAST(:query_vec AS vector)
                 LIMIT :top_k;
             """
             

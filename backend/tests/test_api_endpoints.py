@@ -1,7 +1,9 @@
 import pytest
 from fastapi.testclient import TestClient
 from app.main import app
+from app.models.database import init_db
 
+init_db()
 client = TestClient(app)
 
 def test_health_check_endpoint():
