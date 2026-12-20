@@ -75,19 +75,8 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Set up Docker Buildx
-        uses: actions/setup-buildx-action@v3
-
       - name: Build Backend Container
-        uses: docker/build-push-action@v5
-        with:
-          context: ./backend
-          push: false
-          tags: docintel-backend:test
+        run: docker build -t docintel-backend:test ./backend
 
       - name: Build Frontend Container
-        uses: docker/build-push-action@v5
-        with:
-          context: ./frontend
-          push: false
-          tags: docintel-frontend:test
+        run: docker build -t docintel-frontend:test ./frontend
