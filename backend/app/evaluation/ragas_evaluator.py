@@ -5,10 +5,11 @@ from app.models.schemas import EvaluationSample, RagasMetricResult, EvaluationRe
 
 class RagasEvaluator:
     """
-    Quantitative RAG evaluation framework implementing core Ragas metrics:
-    1. Faithfulness: Validates if generated claims are directly entailed by context.
-    2. Context Relevance: Computes signal-to-noise ratio of retrieved passages for the query.
-    3. Answer Relevance: Evaluates semantic alignment between query and generated response.
+    Lightweight local Ragas-inspired heuristic evaluation suite implementing
+    zero-LLM approximations of core RAG quality metrics (word/stem claim overlap):
+    1. Faithfulness: Checks whether answer sentence stems overlap retrieved context stems.
+    2. Context Relevance: Computes ratio of retrieved sentences overlapping query stems.
+    3. Answer Relevance: Evaluates stem coverage between query and generated response.
     """
 
     STOP_WORDS = {

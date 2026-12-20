@@ -51,8 +51,21 @@ class UnifiedVectorStore:
         # Fallback to local memory vector store
         return self.memory_store.similarity_search(query_vector, top_k, document_id)
 
+    def hydrate_from_db(self) -> int:
+        """Loads persisted DB chunks into memory store if memory store is empty."""
+        if self.memory_store.count() > 0:
+            return 0
+        loaded = 0
+        for chunk, emb in self.pg_store.load_all_chunks():
+            chunk.embedding = emb
+            self.memory_store.insert_chunk(chunk, emb)
+            loaded += 1
+        return loaded
+
     def delete_document(self, document_id: str) -> int:
-        return self.memory_store.delete_document_chunks(document_id)
+        mem_deleted = self.memory_store.delete_document_chunks(document_id)
+        db_deleted = self.pg_store.delete_document(document_id)
+        return max(mem_deleted, db_deleted)
 
     def count(self) -> int:
         return self.memory_store.count()

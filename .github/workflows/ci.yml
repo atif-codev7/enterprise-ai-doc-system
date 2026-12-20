@@ -44,25 +44,26 @@ jobs:
       - name: Execute Pytest Suite (Unit, Vector, LangGraph, Tools)
         env:
           DATABASE_URL: postgresql+psycopg://postgres:postgrespassword@localhost:5432/docintel
-          EMBEDDING_PROVIDER: mock
+          EMBEDDING_PROVIDER: deterministic-hash
           LLM_PROVIDER: deterministic-sim
         run: |
           cd backend
           pytest -v --tb=short
 
-      - name: Verify Ragas Benchmark Thresholds
+      - name: Verify Heuristic RAG Evaluation Benchmark Thresholds
         run: |
+          cd backend
           python -c "
-          from backend.app.evaluation.ragas_evaluator import ragas_evaluator
-          from backend.app.evaluation.benchmark_dataset import BENCHMARK_SAMPLES
+          from app.evaluation.ragas_evaluator import ragas_evaluator
+          from app.evaluation.benchmark_dataset import BENCHMARK_SAMPLES
           report = ragas_evaluator.evaluate_dataset(BENCHMARK_SAMPLES)
-          print(f'Ragas Faithfulness: {report.mean_faithfulness:.2%}')
-          print(f'Ragas Context Relevance: {report.mean_context_relevance:.2%}')
-          print(f'Ragas Answer Relevance: {report.mean_answer_relevance:.2%}')
-          print(f'Ragas Composite Score: {report.mean_overall_score:.2%}')
+          print(f'Heuristic Faithfulness: {report.mean_faithfulness:.2%}')
+          print(f'Heuristic Context Relevance: {report.mean_context_relevance:.2%}')
+          print(f'Heuristic Answer Relevance: {report.mean_answer_relevance:.2%}')
+          print(f'Composite Score: {report.mean_overall_score:.2%}')
           assert report.mean_faithfulness >= 0.70, 'Faithfulness benchmark failed below 70%'
           assert report.mean_context_relevance >= 0.50, 'Context relevance failed below 50%'
-          print('Enterprise Ragas SLA benchmarks successfully passed!')
+          print('Evaluation SLA benchmarks successfully passed!')
           "
 
   docker-build:

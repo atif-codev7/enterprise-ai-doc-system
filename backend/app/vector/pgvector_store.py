@@ -109,3 +109,52 @@ class PgVectorStore:
             return []
         finally:
             db.close()
+
+    def delete_document(self, document_id: str) -> int:
+        db = SessionLocal()
+        try:
+            deleted = (
+                db.query(DocumentChunkModel)
+                .filter(DocumentChunkModel.document_id == document_id)
+                .delete()
+            )
+            db.commit()
+            return deleted
+        except Exception:
+            db.rollback()
+            return 0
+        finally:
+            db.close()
+
+    def load_all_chunks(self) -> List[tuple]:
+        """Returns persisted (DocumentChunk, embedding) pairs from DB for startup hydration."""
+        from app.models.database import DocumentModel
+        db = SessionLocal()
+        try:
+            rows = (
+                db.query(DocumentChunkModel, DocumentModel.title)
+                .outerjoin(DocumentModel, DocumentChunkModel.document_id == DocumentModel.id)
+                .all()
+            )
+            items = []
+            for row, doc_title in rows:
+                if not row.embedding_json:
+                    continue
+                chunk = DocumentChunk(
+                    id=row.id,
+                    document_id=row.document_id,
+                    document_title=doc_title or "Document",
+                    chunk_index=row.chunk_index,
+                    text=row.text,
+                    page_number=row.page_number,
+                    start_char=row.start_char,
+                    end_char=row.end_char,
+                    section_header=row.section_header,
+                    token_count=row.token_count,
+                )
+                items.append((chunk, list(row.embedding_json)))
+            return items
+        except Exception:
+            return []
+        finally:
+            db.close()

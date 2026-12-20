@@ -38,6 +38,12 @@ def test_document_upload_and_listing():
     del_res = client.delete(f"/api/documents/{doc_id}")
     assert del_res.status_code == 200
 
+    # Deleted doc must no longer appear in DB-backed listing and second delete returns 404
+    after_list = client.get("/api/documents").json()
+    assert not any(d["document_id"] == doc_id for d in after_list["documents"])
+    del_again = client.delete(f"/api/documents/{doc_id}")
+    assert del_again.status_code == 404
+
 def test_rag_chat_endpoint():
     response = client.post(
         "/api/rag/chat",

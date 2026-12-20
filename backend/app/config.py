@@ -35,7 +35,9 @@ class Settings:
     DEFAULT_TOP_K: int = int(os.getenv("DEFAULT_TOP_K", "4"))
     
     # Embeddings & LLM
-    EMBEDDING_PROVIDER: str = os.getenv("EMBEDDING_PROVIDER", "mock")
+    # Defaults to deterministic offline modes ("deterministic-hash" / "deterministic-sim")
+    # unless live provider keys (OPENAI_API_KEY / ANTHROPIC_API_KEY) are configured.
+    EMBEDDING_PROVIDER: str = os.getenv("EMBEDDING_PROVIDER", "deterministic-hash")
     LLM_PROVIDER: str = os.getenv("LLM_PROVIDER", "deterministic-sim")
     OPENAI_API_KEY: Optional[str] = os.getenv("OPENAI_API_KEY", "")
     ANTHROPIC_API_KEY: Optional[str] = os.getenv("ANTHROPIC_API_KEY", "")

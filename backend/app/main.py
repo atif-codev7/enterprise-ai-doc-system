@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.rag.router import router as rag_router
 from app.evaluation.router import router as eval_router
-from app.models.database import init_db
+from app.models.database import init_db, SessionLocal, DocumentModel
 from app.ingestion.parser import DocumentParser
 from app.ingestion.chunker import RecursiveCharacterChunker
 from app.vector import vector_store
@@ -42,16 +42,39 @@ The Document Intelligence System orchestrates production applied AI with RAG opt
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Initialize DB schema
+    # Initialize DB schema and hydrate in-memory vector cache from persisted chunks
     init_db()
+    hydrated = vector_store.hydrate_from_db()
+    if hydrated:
+        print(f"[DocIntel] Hydrated {hydrated} persisted chunks into vector store.")
 
     # Seed initial architecture knowledge document if corpus is empty
     if vector_store.count() == 0:
         doc_id = "doc-arch-portfolio-spec"
         doc_title = "Flagship Architectural Portfolio Specifications"
-        sections, meta = DocumentParser.parse(INITIAL_SPEC_MARKDOWN.encode("utf-8"), DocumentFormat.MARKDOWN)
+        raw_bytes = INITIAL_SPEC_MARKDOWN.encode("utf-8")
+        sections, meta = DocumentParser.parse(raw_bytes, DocumentFormat.MARKDOWN)
         chunker = RecursiveCharacterChunker(chunk_size=600, chunk_overlap=100)
         chunks = chunker.chunk_document_sections(doc_id, doc_title, sections)
+
+        db = SessionLocal()
+        try:
+            existing = db.query(DocumentModel).filter(DocumentModel.id == doc_id).first()
+            if not existing:
+                db.add(DocumentModel(
+                    id=doc_id,
+                    title=doc_title,
+                    format=DocumentFormat.MARKDOWN.value,
+                    total_pages=meta.get("total_pages", 1),
+                    file_size_bytes=len(raw_bytes),
+                    doc_metadata=meta,
+                ))
+                db.commit()
+        except Exception:
+            db.rollback()
+        finally:
+            db.close()
+
         vector_store.add_chunks(chunks)
         print(f"[DocIntel] Seeded {len(chunks)} chunks from architecture portfolio specification.")
 

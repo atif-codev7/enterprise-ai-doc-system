@@ -1,6 +1,7 @@
 import re
 from typing import Dict, Any, List
 from langgraph.graph import StateGraph, END
+from app.config import settings
 from app.workflows.state import DocIntelState
 from app.workflows.tools import execute_payguard_ledger_tool, execute_financial_analytics_tool
 from app.guardrails.injection_detector import guardrail_service
@@ -90,6 +91,52 @@ def document_retrieval_node(state: DocIntelState) -> Dict[str, Any]:
         "status": "chunks_retrieved"
     }
 
+def _try_llm_synthesis(query: str, chunks: List[ChunkSearchResult], temperature: float = 0.1) -> str | None:
+    """Calls OpenAI or Anthropic for grounded answer generation when configured; returns None in deterministic-sim mode."""
+    provider = (settings.LLM_PROVIDER or "deterministic-sim").lower()
+    if not chunks or provider in ("deterministic-sim", "mock", "none"):
+        return None
+
+    context_block = "\n\n".join(
+        f"[Doc {i}, p. {c.chunk.page_number}] ({c.chunk.document_title}): {c.chunk.text}"
+        for i, c in enumerate(chunks, start=1)
+    )
+    prompt = (
+        "Answer the user question strictly using the provided document excerpts. "
+        "Cite sources inline using [Doc X, p. Y] markers.\n\n"
+        f"Context:\n{context_block}\n\nQuestion: {query}"
+    )
+
+    if provider == "openai" and settings.OPENAI_API_KEY:
+        try:
+            from openai import OpenAI
+            client = OpenAI(api_key=settings.OPENAI_API_KEY)
+            resp = client.chat.completions.create(
+                model="gpt-4o-mini",
+                temperature=temperature,
+                messages=[{"role": "user", "content": prompt}],
+            )
+            return resp.choices[0].message.content
+        except Exception:
+            return None
+
+    if provider == "anthropic" and settings.ANTHROPIC_API_KEY:
+        try:
+            import anthropic
+            client = anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY)
+            resp = client.messages.create(
+                model="claude-3-5-haiku-latest",
+                max_tokens=600,
+                temperature=temperature,
+                messages=[{"role": "user", "content": prompt}],
+            )
+            return resp.content[0].text
+        except Exception:
+            return None
+
+    return None
+
+
 def synthesis_node(state: DocIntelState) -> Dict[str, Any]:
     """
     Synthesizes final answer with inline citation tags and tool insights.
@@ -141,14 +188,18 @@ def synthesis_node(state: DocIntelState) -> Dict[str, Any]:
             )
             citations.append(citation)
 
-        # Build context-grounded response text with citation badges
-        top_snippet = chunks[0].chunk.text
-        lines.append(f"Based on verified architectural and operational specifications [Doc 1, p. {chunks[0].chunk.page_number}]:")
-        lines.append(f"\n> \"{top_snippet}\" [Doc 1, p. {chunks[0].chunk.page_number}]\n")
-        
-        if len(chunks) > 1:
-            lines.append(f"Furthermore, cross-referencing documented operational constraints [Doc 2, p. {chunks[1].chunk.page_number}] confirms:")
-            lines.append(f"> \"{chunks[1].chunk.text}\" [Doc 2, p. {chunks[1].chunk.page_number}]")
+        llm_answer = _try_llm_synthesis(query, chunks, temperature=state.get("temperature", 0.1))
+        if llm_answer:
+            lines.append(llm_answer)
+        else:
+            # Build deterministic extractive context-grounded response text with citation badges
+            top_snippet = chunks[0].chunk.text
+            lines.append(f"Based on verified architectural and operational specifications [Doc 1, p. {chunks[0].chunk.page_number}]:")
+            lines.append(f"\n> \"{top_snippet}\" [Doc 1, p. {chunks[0].chunk.page_number}]\n")
+
+            if len(chunks) > 1:
+                lines.append(f"Furthermore, cross-referencing documented operational constraints [Doc 2, p. {chunks[1].chunk.page_number}] confirms:")
+                lines.append(f"> \"{chunks[1].chunk.text}\" [Doc 2, p. {chunks[1].chunk.page_number}]")
 
     if not lines:
         lines.append(f"No specific records or document passages matched '{query}'. Please upload documents or query PayGuard accounts like ACC-1001 or ACC-2005.")

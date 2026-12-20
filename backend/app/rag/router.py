@@ -11,7 +11,8 @@ from app.ingestion.chunker import RecursiveCharacterChunker
 from app.vector import vector_store
 from app.rag.engine import rag_engine
 from app.rag.citation_streamer import stream_rag_tokens
-from app.models.database import SessionLocal, DocumentModel
+from sqlalchemy import func
+from app.models.database import SessionLocal, DocumentModel, DocumentChunkModel
 
 router = APIRouter(prefix="", tags=["RAG & Documents"])
 
@@ -122,9 +123,40 @@ async def upload_document(
 @router.get("/documents")
 async def list_documents():
     """
-    Lists all indexed documents and corpus statistics.
+    Lists all indexed documents and corpus statistics from persistent DB storage.
     """
-    docs = list(_DOCUMENTS_REGISTRY.values())
+    db = SessionLocal()
+    try:
+        chunk_counts = dict(
+            db.query(DocumentChunkModel.document_id, func.count(DocumentChunkModel.id))
+            .group_by(DocumentChunkModel.document_id)
+            .all()
+        )
+        chunk_tokens = dict(
+            db.query(DocumentChunkModel.document_id, func.coalesce(func.sum(DocumentChunkModel.token_count), 0))
+            .group_by(DocumentChunkModel.document_id)
+            .all()
+        )
+        db_docs = db.query(DocumentModel).order_by(DocumentModel.created_at.desc()).all()
+        docs = []
+        seen_ids = set()
+        for d in db_docs:
+            seen_ids.add(d.id)
+            docs.append({
+                "document_id": d.id,
+                "title": d.title,
+                "format": d.format,
+                "chunk_count": chunk_counts.get(d.id, 0),
+                "total_tokens": chunk_tokens.get(d.id, 0),
+                "total_pages": d.total_pages,
+                "created_at": d.created_at,
+            })
+        for doc_id, rec in _DOCUMENTS_REGISTRY.items():
+            if doc_id not in seen_ids:
+                docs.append(rec)
+    finally:
+        db.close()
+
     return {
         "total_documents": len(docs),
         "total_indexed_chunks": vector_store.count(),
@@ -134,20 +166,25 @@ async def list_documents():
 @router.delete("/documents/{document_id}")
 async def delete_document(document_id: str):
     """
-    Deletes document and removes associated vectors from HNSW index.
+    Deletes document from database and removes associated vectors from both memory and DB/pgvector stores.
     """
     deleted_chunks = vector_store.delete_document(document_id)
-    if document_id in _DOCUMENTS_REGISTRY:
+    existed_in_reg = document_id in _DOCUMENTS_REGISTRY
+    if existed_in_reg:
         del _DOCUMENTS_REGISTRY[document_id]
 
     db = SessionLocal()
+    db_deleted = 0
     try:
-        db.query(DocumentModel).filter(DocumentModel.id == document_id).delete()
+        db_deleted = db.query(DocumentModel).filter(DocumentModel.id == document_id).delete()
         db.commit()
     except Exception:
         db.rollback()
     finally:
         db.close()
+
+    if deleted_chunks == 0 and db_deleted == 0 and not existed_in_reg:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
 
     return {
         "status": "success",

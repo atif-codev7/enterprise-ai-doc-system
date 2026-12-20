@@ -8,7 +8,9 @@
 [![LangGraph](https://img.shields.io/badge/LangGraph-StateGraph-orange.svg)](https://langchain-ai.github.io/langgraph/)
 [![Next.js 14](https://img.shields.io/badge/Next.js-14%20App%20Router-black.svg)](https://nextjs.org/)
 
-An enterprise-grade, production-engineered AI Document Intelligence and Retrieval-Augmented Generation (RAG) platform. Part of the **Flagship Architectural Portfolio (Project 3)**, specifically integrated with **Project 1 (PayGuard High-Concurrency Ledger)**.
+An applied-AI RAG and agentic document workflow prototype built with FastAPI, LangGraph, PostgreSQL/pgvector, and Next.js.
+
+> **Runtime Modes & Scope Note:** Out of the box (without external API keys or PostgreSQL), the system runs in **deterministic offline simulation mode**: feature-hashing L2-normalized embeddings (`EMBEDDING_PROVIDER=deterministic-hash`), extractive cited answer synthesis (`LLM_PROVIDER=deterministic-sim`), an in-memory cosine similarity fallback (`MemoryVectorStore`) backed by SQLite persistence, deterministic local `payguard_mock` fixtures for ledger tool demos, and a lightweight **Ragas-inspired heuristic evaluator** (word/stem overlap rather than calling the external `ragas` LLM-judge library). Live OpenAI/Anthropic synthesis and PostgreSQL `pgvector` HNSW search can be enabled via environment variables (`OPENAI_API_KEY` / `ANTHROPIC_API_KEY` and `DATABASE_URL`).
 
 ---
 
@@ -89,8 +91,8 @@ An enterprise-grade, production-engineered AI Document Intelligence and Retrieva
 - Strict Pydantic runtime schema validation (`ToolCallValidator`) intercepts malformed or hallucinated tool parameters before execution.
 - Automated secret sanitizer redacting API keys and connection URLs from generated text.
 
-### 6. Automated Quantitative Evaluation Suite (Ragas Standards)
-- Mathematical scoring engine measuring:
+### 6. Automated Heuristic RAG Evaluation Suite (Ragas-Inspired Metrics)
+- Lightweight zero-LLM scoring engine measuring heuristic approximations of Ragas metrics via sentence-claim stem entailment and keyword overlap:
   - **Faithfulness**: Proportion of factual claims in generated answers directly entailed by context passages:
     $$\text{Faithfulness} = \frac{|\text{Claims supported by retrieved context}|}{|\text{Total claims in generated answer}|}$$
   - **Context Relevance**: Signal-to-noise ratio of retrieved chunks relative to the user query.
